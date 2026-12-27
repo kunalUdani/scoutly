@@ -13,10 +13,20 @@
   <a class="btn primary" href="#/new">New search</a>
   <nav aria-label="Searches"><h2>Searches</h2><div id="nav"></div></nav>
   <a id="company-link" href="#/company"></a>
-  <a id="plan" href="/pricing"></a>
+  <section id="usage" aria-label="Usage"></section>
   <div id="account"></div>
 </aside>
 <main id="main"></main>
+<dialog id="upgrade" aria-labelledby="upgrade-title">
+  <h2 id="upgrade-title">The Pro plan is coming soon</h2>
+  <p>You can’t upgrade just yet. Here is what Pro will include:</p>
+  <ul>
+    <li>100 new contacts every month</li>
+    <li>Everything in Free, for every contact</li>
+    <li>Your current contacts and searches stay in your account</li>
+  </ul>
+  <form method="dialog"><button class="btn primary">Got it</button><a href="/pricing">See plans</a></form>
+</dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="/app.js"></script>
 </body>

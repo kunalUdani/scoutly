@@ -50,9 +50,15 @@ function drawNav() {
   $("#company-link").className = here === "#/company" ? "on" : "";
   $("#company-link").replaceChildren(h("b", {}, state.company?.name ?? "Your company"), h("span", {}, state.company ? "Company details" : "Add your details"));
 }
+const upgrade = () => $("#upgrade").showModal(); // there is no payment yet, so this only says so
 function drawAccount() {
   const p = state.plan;
-  $("#plan").replaceChildren(h("b", {}, `${p.name} plan`), h("span", {}, `${p.left} of ${p.contacts} contacts left${p.monthly ? " this month" : ""}`));
+  const used = Math.min(p.used, p.contacts);
+  $("#usage").replaceChildren(
+    h("b", {}, `${p.name} plan`),
+    h("span", {}, `You have explored ${p.left ? `${used} of` : "all"} ${p.contacts} contacts${p.monthly ? " this month" : ""}.`),
+    h("progress", { max: p.contacts, value: used, "aria-label": "Contacts used" }),
+    ...(p.monthly ? [] : [button("Upgrade now", upgrade)]));
   $("#account").replaceChildren(h("div", {}, h("b", {}, state.user.name), h("span", { title: state.user.email }, state.user.email)),
     button("Log out", async () => { flushDraft?.(); await call("/api/logout", {}).catch(() => {}); location.href = "/"; }));
 }
@@ -104,9 +110,9 @@ function newPage() {
   const { plan, counts } = state;
   if (!plan.left) {
     main.replaceChildren(h("div", { className: "page" },
-      h("h1", {}, plan.monthly ? `You have used this month's ${plan.contacts} contacts` : `You have used your ${plan.contacts} free contacts`),
+      h("h1", {}, plan.monthly ? `You have used this month's ${plan.contacts} contacts` : `You have explored all ${plan.contacts} free contacts`),
       h("p", {}, plan.monthly ? "You get a new set on the 1st of next month. Everything you found is still here." : "Everything you found is still here, and you can keep editing, sending and downloading it. The Pro plan, with 100 contacts a month, is coming soon."),
-      h("div", { className: "row gap" }, h("a", { className: "btn primary", href: "/pricing" }, "See plans"))));
+      h("div", { className: "row gap" }, !plan.monthly && button("Upgrade now", upgrade, "primary"), h("a", { className: "btn", href: "/pricing" }, "See plans"))));
     return;
   }
   if (!counts.length) {
