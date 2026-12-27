@@ -2,7 +2,7 @@ import http from "node:http";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import * as store from "./store.js";
-import { findOrganisations, researchLead, friendlyError, StoppedError, newUsage, costOf } from "./claude.js";
+import { findOrganisations, researchLead, friendlyError, StoppedError, newUsage, costOf, isSpendLimit, SPEND_LIMIT } from "./claude.js";
 import { LIMITS, COUNTS, LimitError, limiter } from "./limits.js";
 
 const PORT = Number(process.env.PORT) || 4310;
@@ -11,6 +11,17 @@ const HOST = process.env.HOST || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
 const PARALLEL = 4;
 const { searches, saveSearch, companies } = store;
 const limits = limiter(store.usage, store.saveUsage);
+
+// After the spend limit is reached, new research waits a while instead of failing lead after lead.
+let pausedUntil = 0;
+const PAUSE_MS = 15 * 60_000;
+function spendLimitHit(s) {
+  pausedUntil = Date.now() + PAUSE_MS;
+  s.status = "stopped";
+  s.error = SPEND_LIMIT;
+  running.get(s.id)?.control.abort();
+}
+const checkPaused = () => { if (Date.now() < pausedUntil) throw new UserError(SPEND_LIMIT, 503); };
 
 class UserError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
@@ -40,7 +51,11 @@ async function research(s, lead, signal) {
     Object.assign(lead, d, { status: "ready" });
   } catch (e) {
     if (e instanceof StoppedError) lead.status = "queued";
-    else {
+    else if (isSpendLimit(e)) {
+      console.error(`Spend limit reached: ${e.message}`);
+      lead.status = "queued"; // not a failed lead: Continue picks it up later
+      spendLimitHit(s);
+    } else {
       console.error(`Lead ${lead.id}:`, e);
       Object.assign(lead, { status: "error", error: friendlyError(e) });
     }
@@ -90,6 +105,7 @@ async function runSearch(s, signal) {
     s.status = signal.aborted ? "stopped" : "done";
   } catch (e) {
     s.status = "stopped";
+    if (isSpendLimit(e)) spendLimitHit(s);
     if (!(e instanceof StoppedError)) {
       console.error(`Search ${s.id}:`, e);
       s.error = friendlyError(e);
@@ -101,6 +117,7 @@ async function runSearch(s, signal) {
 }
 
 function start(s, work = runSearch) {
+  checkPaused();
   const all = [...running.keys()].map((id) => searches.get(id));
   if (all.some((x) => x?.owner === s.owner)) throw new UserError("One of your searches is still running. Wait for it to finish, or stop it first.", 409);
   if (running.size >= LIMITS.running) throw new UserError("Scoutly is busy with other searches. Please try again in a few minutes.", 503);
@@ -198,6 +215,7 @@ async function api(req, path, v) {
       count, company: { ...company }, // a copy, so later company edits do not change old searches
       status: "searching", error: "", leads: [],
     };
+    checkPaused();
     if (running.size >= LIMITS.running) throw new UserError("Scoutly is busy with other searches. Please try again in a few minutes.", 503);
     if (mine(v).some((x) => running.has(x.id))) throw new UserError("One of your searches is still running. Wait for it to finish, or stop it first.", 409);
     s.chargedDay = await limits.charge(v, count, { isSearch: true });

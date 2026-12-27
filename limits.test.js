@@ -11,15 +11,15 @@ test("caps one visitor at the per-visitor allowance", async () => {
   await assert.rejects(l.charge("a", 1), LimitError);
 });
 
-test("caps the whole site at the daily allowance", async () => {
+test("caps the whole site at 15 leads a day", async () => {
   const { usage, l } = fresh();
+  assert.equal(LIMITS.siteLeads, 15);
   await l.charge("a", 10, { isSearch: true });
-  await l.charge("b", 10, { isSearch: true });
-  assert.equal(l.leadsLeft("c"), LIMITS.siteLeads - 20);
-  await assert.rejects(l.charge("c", 10, { isSearch: true }), /only 5 more leads today/);
-  await l.charge("c", 5, { isSearch: true });
-  await assert.rejects(l.charge("d", 1), LimitError);
-  assert.equal(usage.leads, 25);
+  assert.equal(l.leadsLeft("b"), 5);
+  await assert.rejects(l.charge("b", 10, { isSearch: true }), /only 5 more leads today, for everyone/);
+  await l.charge("b", 5, { isSearch: true });
+  await assert.rejects(l.charge("c", 1), /found as many leads as it can for today/);
+  assert.equal(usage.leads, 15);
 });
 
 test("gives back leads a search did not find, on the same day only", async () => {
@@ -33,7 +33,7 @@ test("gives back leads a search did not find, on the same day only", async () =>
 
 test("starts again each day", async () => {
   const { usage, l } = fresh();
-  Object.assign(usage, { day: "2000-01-01", leads: 25, searches: 15, visitors: { a: { leads: 10, searches: 4 } } });
+  Object.assign(usage, { day: "2000-01-01", leads: 15, searches: 15, visitors: { a: { leads: 10, searches: 4 } } });
   assert.equal(l.leadsLeft("a"), 10);
   assert.equal(usage.day, today());
 });

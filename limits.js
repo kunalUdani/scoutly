@@ -3,7 +3,7 @@
 const num = (name, fallback) => Number(process.env[name]) || fallback;
 export const LIMITS = {
   perSearch: num("SCOUTLY_MAX_LEADS_PER_SEARCH", 10), // leads one search may ask for
-  siteLeads: num("SCOUTLY_DAILY_LEADS", 25), // leads a day, all visitors together
+  siteLeads: num("SCOUTLY_DAILY_LEADS", 15), // leads a day, all visitors together
   visitorLeads: num("SCOUTLY_DAILY_LEADS_PER_VISITOR", 10),
   siteSearches: num("SCOUTLY_DAILY_SEARCHES", 15), // a search that finds nothing still costs a little
   visitorSearches: num("SCOUTLY_DAILY_SEARCHES_PER_VISITOR", 4),

@@ -311,9 +311,14 @@ ${sellerBlock(company)}`,
   };
 }
 
+export const SPEND_LIMIT = "Scoutly has reached its spending limit for now, so research is paused. Your finished leads are kept. Please try again later.";
+// The API answers 400 when the owner's spend limit is reached, and 402 for a billing problem.
+export const isSpendLimit = (e) => e instanceof Anthropic.APIError && (e.status === 402 || (e.status === 400 && /spend(ing)? limit|usage limit|credit balance/i.test(e.message)));
+
 // Messages a visitor can see. The details go to the server log only.
 export function friendlyError(e) {
   if (e instanceof ClaudeError) return e.message;
+  if (isSpendLimit(e)) return SPEND_LIMIT;
   if (e instanceof Anthropic.RateLimitError) return "Scoutly is busy right now. Wait a minute, then press Try again.";
   if (e instanceof Anthropic.APIConnectionError) return "Could not reach the research service. Press Try again.";
   return "The research service had a problem. Press Try again.";

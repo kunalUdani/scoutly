@@ -22,7 +22,7 @@ All limits are enforced on the server and reset at midnight UTC. Defaults, each 
 | Limit | Default | Variable |
 |---|---|---|
 | Leads per search | 10 | `SCOUTLY_MAX_LEADS_PER_SEARCH` |
-| Leads per day, whole site | 25 | `SCOUTLY_DAILY_LEADS` |
+| Leads per day, whole site | 15 | `SCOUTLY_DAILY_LEADS` |
 | Leads per day, per visitor | 10 | `SCOUTLY_DAILY_LEADS_PER_VISITOR` |
 | Searches per day, whole site | 15 | `SCOUTLY_DAILY_SEARCHES` |
 | Searches per day, per visitor | 4 | `SCOUTLY_DAILY_SEARCHES_PER_VISITOR` |
