@@ -1,0 +1,21 @@
+# Render Blueprint: one small web service with 1 GB of storage for saved searches.
+services:
+  - type: web
+    name: scoutly
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false # entered by the owner in the Render dashboard
+      - key: SCOUTLY_DATA_DIR
+        value: /var/data
+      - key: NODE_VERSION
+        value: "22"
+    disk:
+      name: scoutly-data
+      mountPath: /var/data
+      sizeGB: 1
