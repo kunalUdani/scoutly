@@ -48,6 +48,34 @@ test("a restart mid-search keeps the search and lets the visitor continue", asyn
   }
 });
 
+// The API key is wrong. The search must say so, give back its leads, and count them again on Continue.
+test("a broken key gives the leads back and explains", async () => {
+  const fake = http.createServer((req, res) => {
+    res.writeHead(401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
+  }).listen(0);
+  const dir = await mkdtemp(join(tmpdir(), "scoutly-auth-"));
+  const PORT = 5100 + Math.floor(Math.random() * 90), base = `http://127.0.0.1:${PORT}`;
+  const server = spawn(process.execPath, ["server.js"], { env: { ...process.env, PORT: String(PORT), SCOUTLY_DATA_DIR: dir, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${fake.address().port}` }, stdio: "pipe" });
+  const t = randomBytes(32).toString("base64url");
+  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: `scoutly=${t}`, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`${base}/healthz`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    await call("/api/company", { name: "E Co", website: "", description: "A company used for testing keys.", offerings: "Things", senderName: "Ed" });
+    const { search } = await call("/api/searches", { persona: "Gym owners with 1-3 locations", location: "Pune", count: 5 });
+    let s;
+    for (let i = 0; i < 50; i++) { s = (await call(`/api/searches/${search.id}`)).search; if (s.status === "stopped") break; await new Promise((r) => setTimeout(r, 100)); }
+    assert.equal(s.status, "stopped");
+    assert.match(s.error, /not set up correctly/);
+    assert.equal((await call("/api/state")).limits.leadsLeft, 10);
+    await call(`/api/searches/${search.id}/resume`, {});
+    assert.equal((await call("/api/state")).limits.leadsLeft, 5);
+  } finally {
+    server.kill(); fake.close(); fake.closeAllConnections();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 // The owner's spend limit is reached. The API answers 400; Scoutly must say so plainly and keep the search.
 test("a reached spend limit pauses research with a clear message", async () => {
   const fake = http.createServer((req, res) => {

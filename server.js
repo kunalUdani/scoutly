@@ -109,6 +109,12 @@ async function runSearch(s, signal) {
     if (!(e instanceof StoppedError)) {
       console.error(`Search ${s.id}:`, e);
       s.error = friendlyError(e);
+      // A search that failed before its list was ready gives back the leads it never found,
+      // so a broken search does not use up the day. Continue counts them again.
+      if (!s.listComplete) {
+        await limits.refund(s.owner, s.charged - s.leads.length, s.chargedDay);
+        s.charged = s.leads.length;
+      }
     }
   }
   const cost = (s.findCost ?? 0) + s.leads.reduce((a, l) => a + (l.cost ?? 0), 0);
@@ -234,7 +240,13 @@ async function api(req, path, v) {
   }
   if (b === "resume" && !leadId) {
     if (s.status !== "stopped" || running.has(s.id)) throw new UserError("This search is not stopped.", 409);
-    start(s); // already counted when it began, so no new leads are charged
+    checkPaused();
+    // Leads already counted are not counted again; leads given back after a failure are.
+    if (!s.listComplete && s.charged < s.count) {
+      s.chargedDay = await limits.charge(v, s.count - s.charged);
+      s.charged = s.count;
+    }
+    start(s);
     return { search: view(s) };
   }
   const lead = b === "leads" && s.leads.find((l) => l.id === leadId);
