@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign up · Scoutly</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="site auth">
+<header class="bar"><a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30">Scoutly</a></header>
+<main class="card">
+  <h1>Create your account</h1>
+  <p class="soft">Already have one? <a href="/login">Log in</a></p>
+  <form id="signup" novalidate>
+    <div class="field"><label for="name">Name</label><input id="name" name="name" autocomplete="name" maxlength="80" required aria-describedby="name-error"><p class="error" id="name-error"></p></div>
+    <div class="phone">
+      <div class="field"><label for="country">Country code</label><select id="country" name="country" autocomplete="country" aria-describedby="country-error"></select><p class="error" id="country-error"></p></div>
+    <div class="field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel-national" maxlength="25" required aria-describedby="phone-error"><p class="error" id="phone-error"></p></div>
+    </div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" maxlength="200" required aria-describedby="email-error"><p class="error" id="email-error"></p></div>
+    <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" maxlength="200" required aria-describedby="password-error"><small class="soft">At least 8 characters</small><p class="error" id="password-error"></p></div>
+    <div class="field"><label for="confirm">Confirm password</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" maxlength="200" required aria-describedby="confirm-error"><p class="error" id="confirm-error"></p></div>
+    <p class="error" id="form-error" role="alert"></p>
+    <button class="btn primary big">Create account</button>
+  </form>
+</main>
+<script type="module" src="/auth.js"></script>
+</body>
+</html>

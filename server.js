@@ -1,8 +1,10 @@
 import http from "node:http";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import * as store from "./store.js";
 import { findOrganisations, researchLead, friendlyError, StoppedError, newUsage, costOf, isSpendLimit, SPEND_LIMIT } from "./claude.js";
+import { AccountError, SESSION_COOKIE, SESSION_SECONDS, adoptBrowserData, closeSession, logIn, openSession, signUp, userOf } from "./accounts.js";
+import { PlanError, needContacts, planUse } from "./plans.js";
 import { LIMITS, COUNTS, LimitError, limiter } from "./limits.js";
 
 const PORT = Number(process.env.PORT) || 4310;
@@ -24,17 +26,6 @@ function spendLimitHit(s) {
 const checkPaused = () => { if (Date.now() < pausedUntil) throw new UserError(SPEND_LIMIT, 503); };
 
 class UserError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
-
-// ---- Visitors ----
-// Each browser gets a random cookie. Its hash names the visitor; everything they save is theirs alone.
-
-const COOKIE = "scoutly";
-function visitorOf(req) {
-  const token = new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]{43})(?:;|$)`).exec(req.headers.cookie ?? "")?.[1];
-  const fresh = !token;
-  const t = token ?? randomBytes(32).toString("base64url");
-  return { id: createHash("sha256").update(t).digest("hex"), cookie: fresh && t };
-}
 
 // ---- Running a search ----
 
@@ -64,7 +55,7 @@ async function research(s, lead, signal) {
   await save(s);
 }
 
-// Names this visitor already has for this company, so a repeat search brings new leads.
+// Names this account already has for this company, so a repeat search brings new leads.
 const knownNames = (s) => [...new Set([...searches.values()]
   .filter((x) => x.owner === s.owner && (x.id === s.id || norm(x.company.name) === norm(s.company.name)))
   .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -178,18 +169,36 @@ const summary = (s) => ({
   id: s.id, createdAt: s.createdAt, persona: s.persona, location: s.location, status: s.status, company: s.company.name,
   total: s.leads.length, ready: s.leads.filter((l) => l.status === "ready").length,
 });
-// What a visitor sees of a search: no owner, no costs.
+// What the owner sees of a search: no owner, no costs.
 const view = (s) => ({ ...s, owner: undefined, charged: undefined, chargedDay: undefined, findCost: undefined, leads: s.leads.map(leadView) });
 const leadView = (l) => ({ ...l, cost: undefined });
-const mine = (v) => [...searches.values()].filter((s) => s.owner === v);
+const mine = (v) => // v is the account id
+   [...searches.values()].filter((s) => s.owner === v);
 
-async function api(req, path, v) {
+async function readBody(req) {
+  if (!req.headers["content-type"]?.startsWith("application/json")) throw new UserError("Expected JSON.", 415);
+  let raw = "";
+  req.setEncoding("utf8");
+  for await (const chunk of req) if ((raw += chunk).length > 100_000) throw new UserError("Too large.", 413);
+  try { return JSON.parse(raw || "{}"); } catch { throw new UserError("Bad JSON."); }
+}
+
+// How many contacts this account can ask for: the usual choices, plus exactly what is left.
+function choices(left) {
+  const max = Math.min(left, LIMITS.perSearch);
+  return [...new Set([...COUNTS.filter((n) => n <= max), ...(max ? [max] : [])])].sort((a, b) => a - b);
+}
+
+async function api(req, path, user) {
+  const v = user.id;
   const [, , a, id, b, leadId, c] = path.split("/");
   if (req.method === "GET") {
     if (path === "/api/state") {
+      const plan = planUse(user, mine(v)), today = limits.leadsLeft(v);
       return {
-        company: companies.get(v) ?? null, counts: COUNTS,
-        limits: { leadsLeft: limits.leadsLeft(v), perSearch: LIMITS.perSearch },
+        user: { name: user.name, email: user.email },
+        company: companies.get(v) ?? null, plan, counts: choices(Math.min(plan.left, today)),
+        limits: { leadsLeft: today, perSearch: LIMITS.perSearch },
         searches: mine(v).sort((x, y) => y.createdAt.localeCompare(x.createdAt)).map(summary),
       };
     }
@@ -198,12 +207,7 @@ async function api(req, path, v) {
     throw new UserError("Not found.", 404);
   }
   if (req.method !== "POST") throw new UserError("Not found.", 404);
-  if (!req.headers["content-type"]?.startsWith("application/json")) throw new UserError("Expected JSON.", 415);
-  let raw = "";
-  req.setEncoding("utf8");
-  for await (const chunk of req) if ((raw += chunk).length > 100_000) throw new UserError("Too large.", 413);
-  let body;
-  try { body = JSON.parse(raw || "{}"); } catch { throw new UserError("Bad JSON."); }
+  const body = await readBody(req);
 
   if (path === "/api/company") {
     await store.saveCompany(v, readCompany(body));
@@ -213,7 +217,7 @@ async function api(req, path, v) {
     const company = companies.get(v);
     if (!company) throw new UserError("Add your company details first.");
     const count = Number(body.count);
-    if (!COUNTS.includes(count)) throw new UserError(`Choose how many leads to find (${LIMITS.perSearch} at most).`);
+    if (!Number.isInteger(count) || count < 1 || count > LIMITS.perSearch) throw new UserError(`Choose how many contacts to find (${LIMITS.perSearch} at most).`);
     const s = {
       id: randomUUID(), owner: v, createdAt: new Date().toISOString(),
       persona: field(body, "persona", "Target persona", { min: 10, max: 1500 }),
@@ -223,10 +227,12 @@ async function api(req, path, v) {
     };
     checkPaused();
     if (running.size >= LIMITS.running) throw new UserError("Scoutly is busy with other searches. Please try again in a few minutes.", 503);
-    if (mine(v).some((x) => running.has(x.id))) throw new UserError("One of your searches is still running. Wait for it to finish, or stop it first.", 409);
-    s.chargedDay = await limits.charge(v, count, { isSearch: true });
+    if (mine(v).some((x) => running.has(x.id) || x.status === "searching")) throw new UserError("One of your searches is still running. Wait for it to finish, or stop it first.", 409);
+    needContacts(planUse(user, mine(v)), count);
     s.charged = count;
-    searches.set(s.id, s);
+    searches.set(s.id, s); // holds the contacts on the plan before anything is awaited
+    try { s.chargedDay = await limits.charge(v, count, { isSearch: true }); }
+    catch (e) { searches.delete(s.id); throw e; }
     await saveSearch(s);
     start(s);
     return { search: view(s) };
@@ -241,9 +247,16 @@ async function api(req, path, v) {
   if (b === "resume" && !leadId) {
     if (s.status !== "stopped" || running.has(s.id)) throw new UserError("This search is not stopped.", 409);
     checkPaused();
+    if (!s.listComplete) {
+      const use = planUse(user, mine(v));
+      if (!use.left) needContacts(use, 1);
+      s.count = Math.min(s.count, s.leads.length + use.left);
+    }
     // Leads already counted are not counted again; leads given back after a failure are.
     if (!s.listComplete && s.charged < s.count) {
-      s.chargedDay = await limits.charge(v, s.count - s.charged);
+      s.status = "searching"; // holds the contacts on the plan while this waits
+      try { s.chargedDay = await limits.charge(v, s.count - s.charged); }
+      catch (e) { s.status = "stopped"; throw e; }
       s.charged = s.count;
     }
     start(s);
@@ -254,10 +267,11 @@ async function api(req, path, v) {
   if (c === "retry") {
     if (lead.status !== "error") throw new UserError("Nothing to retry.", 409);
     if (running.has(s.id)) throw new UserError("Wait for this search to finish first.", 409);
+    needContacts(planUse(user, mine(v)), 1);
     await limits.charge(v, 1); // a retry is a fresh piece of research
     start(s, (x, signal) => research(x, lead, signal));
   } else if (c === "draft" || c === "sent") {
-    if (lead.status !== "ready") throw new UserError("This lead is not ready yet.", 409);
+    if (lead.status !== "ready") throw new UserError("This contact is not ready yet.", 409);
     if (c === "draft") lead.draft = readDraft(body);
     else {
       if (!["email", "whatsapp"].includes(body.channel)) throw new UserError("Not found.", 404);
@@ -272,7 +286,11 @@ async function api(req, path, v) {
 // ---- Web server ----
 
 const STATIC = {
-  "/": ["index.html", "text/html; charset=utf-8"], "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/": ["index.html", "text/html; charset=utf-8"], "/signup": ["signup.html", "text/html; charset=utf-8"],
+  "/pricing": ["pricing.html", "text/html; charset=utf-8"], "/login": ["login.html", "text/html; charset=utf-8"], "/app": ["app.html", "text/html; charset=utf-8"],
+  "/auth.js": ["auth.js", "text/javascript; charset=utf-8"], "/landing.js": ["landing.js", "text/javascript; charset=utf-8"],
+  "/countries.js": ["countries.js", "text/javascript; charset=utf-8"], "/site.css": ["site.css", "text/css; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"], "/logo.svg": ["logo.svg", "image/svg+xml"], "/inter.woff2": ["inter.woff2", "font/woff2"],
 };
 
@@ -292,35 +310,56 @@ const server = http.createServer(async (req, res) => {
     const path = req.url.split("?")[0];
     if (path === "/healthz") return send(200, "text/plain", "ok");
     const https = req.headers["x-forwarded-proto"] === "https";
-    const v = visitorOf(req);
-    if (v.cookie) {
-      res.setHeader("Set-Cookie", `${COOKIE}=${v.cookie}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`);
-    }
+    const cookie = (name, value, seconds) => `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
+    const user = userOf(req);
+    const redirect = (to) => send(302, "text/plain", "", { Location: to });
     // Changes must come from this site's own pages, never from another website.
     if (req.method !== "GET") {
       let ok = false;
       try { ok = new URL(req.headers.origin).host === req.headers.host; } catch {}
       if (!ok) throw new UserError("Forbidden.", 403);
     }
+    if (req.method === "POST" && (path === "/api/signup" || path === "/api/login")) {
+      const body = await readBody(req);
+      const account = path === "/api/signup" ? await signUp(body) : await logIn(body);
+      if (path === "/api/signup") await adoptBrowserData(req, account);
+      await closeSession(req); // whoever was logged in here before
+      const token = await openSession(account);
+      const cookies = [cookie(SESSION_COOKIE, token, SESSION_SECONDS)];
+      if (path === "/api/signup") cookies.push(cookie("scoutly", "", 0));
+      res.setHeader("Set-Cookie", cookies);
+      return json(200, { user: { name: account.name, email: account.email } });
+    }
+    if (req.method === "POST" && path === "/api/logout") {
+      await closeSession(req);
+      res.setHeader("Set-Cookie", cookie(SESSION_COOKIE, "", 0));
+      return json(200, {});
+    }
+    if (path.startsWith("/api/") && !user) throw new UserError("Please log in.", 401);
+    if (req.method === "GET" && !user && (path === "/app" || path.startsWith("/export/"))) return redirect("/login");
+    if (req.method === "GET" && user && (path === "/login" || path === "/signup")) return redirect("/app");
     const csv = req.method === "GET" && path.match(/^\/export\/([\w-]+)\.csv$/);
     if (csv) {
       const s = searches.get(csv[1]);
-      if (!s || s.owner !== v.id) throw new UserError("Not found.", 404);
-      return send(200, "text/csv; charset=utf-8", toCsv(s), { "Content-Disposition": `attachment; filename="scoutly-leads-${csv[1].slice(0, 8)}.csv"` });
+      if (!s || s.owner !== user.id) throw new UserError("Not found.", 404);
+      return send(200, "text/csv; charset=utf-8", toCsv(s), { "Content-Disposition": `attachment; filename="scoutly-contacts-${csv[1].slice(0, 8)}.csv"` });
     }
-    if (path.startsWith("/api/")) return json(200, await api(req, path, v.id));
+    if (path.startsWith("/api/")) return json(200, await api(req, path, user));
     const f = req.method === "GET" && STATIC[path];
     if (!f) throw new UserError("Not found.", 404);
-    send(200, f[1], await readFile(new URL(`./public/${f[0]}`, import.meta.url)));
+    let file = await readFile(new URL(`./public/${f[0]}`, import.meta.url));
+    // The public pages show "Open Scoutly" instead of the sign-up buttons to someone logged in.
+    if ((path === "/" || path === "/pricing") && user) file = file.toString().replace('<html lang="en">', '<html lang="en" class="logged-in">');
+    send(200, f[1], file);
   } catch (e) {
-    const known = e instanceof UserError || e instanceof LimitError;
+    const known = e instanceof UserError || e instanceof LimitError || e instanceof AccountError || e instanceof PlanError;
     if (!known) console.error(e);
-    json(e.status ?? 500, { error: known ? e.message : "Something went wrong. Please try again." });
+    json(e.status ?? 500, { error: known ? e.message : "Something went wrong. Please try again.", field: known && e.field || undefined });
   }
 }).listen(PORT, HOST, () => console.log(`Scoutly is running at http://localhost:${PORT}`));
 
 // A restart (such as a new deploy) stops running searches cleanly. Finished leads are kept,
-// and the visitor can press Continue for the rest.
+// and the owner can press Continue for the rest.
 async function shutdown() {
   const ids = [...running.keys()];
   for (const { control } of running.values()) control.abort();

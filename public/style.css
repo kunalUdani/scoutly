@@ -16,11 +16,17 @@ aside { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: 
 .brand:hover { text-decoration: none; }
 nav { flex: 1; min-height: 0; overflow-y: auto; }
 nav h2 { padding: 0 8px 6px; font-size: 13px; font-weight: 600; color: var(--soft); }
-#nav a, #company-link { display: block; padding: 8px; border-radius: 8px; color: var(--text); }
-#nav a:hover, #company-link:hover { background: var(--bg); text-decoration: none; }
+#nav a, #company-link, #plan { display: block; padding: 8px; border-radius: 8px; color: var(--text); }
+#nav a:hover, #company-link:hover, #plan:hover { background: var(--bg); text-decoration: none; }
 #nav a.on, #company-link.on { background: var(--tint); }
-#nav b, #company-link b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; font-size: 14px; line-height: 1.4; }
-#nav span, #company-link span { font-size: 13px; color: var(--soft); }
+#nav b, #company-link b, #plan b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; font-size: 14px; line-height: 1.4; }
+#nav span, #company-link span, #plan span { font-size: 13px; color: var(--soft); }
+
+#account { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 8px 0; border-top: 1px solid var(--line); }
+#account > div { min-width: 0; }
+#account b, #account span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+#account span { color: var(--soft); }
+#account .btn { flex: none; min-height: 34px; padding: 5px 10px; font-size: 13px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--panel); border: 1px solid #cfd4dc; border-radius: 8px; cursor: pointer; }
 .btn:hover { background: var(--bg); text-decoration: none; }
@@ -30,6 +36,8 @@ nav h2 { padding: 0 8px 6px; font-size: 13px; font-weight: 600; color: var(--sof
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .page { max-width: 720px; padding: 36px 32px 60px; }
+#plan { margin-top: -14px; }
+.row.gap { margin-top: 24px; }
 .page > p { margin-top: 6px; color: var(--soft); }
 form { display: grid; gap: 20px; margin-top: 26px; }
 label { display: block; font-size: 14px; font-weight: 600; }

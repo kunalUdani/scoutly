@@ -16,9 +16,9 @@ test("caps the whole site at 15 leads a day", async () => {
   assert.equal(LIMITS.siteLeads, 15);
   await l.charge("a", 10, { isSearch: true });
   assert.equal(l.leadsLeft("b"), 5);
-  await assert.rejects(l.charge("b", 10, { isSearch: true }), /only 5 more leads today, for everyone/);
+  await assert.rejects(l.charge("b", 10, { isSearch: true }), /only 5 more contacts today, for everyone/);
   await l.charge("b", 5, { isSearch: true });
-  await assert.rejects(l.charge("c", 1), /found as many leads as it can for today/);
+  await assert.rejects(l.charge("c", 1), /found as many contacts as it can for today/);
   assert.equal(usage.leads, 15);
 });
 

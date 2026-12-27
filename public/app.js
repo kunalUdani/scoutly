@@ -1,6 +1,6 @@
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
-let state = { company: null, searches: [], counts: [], limits: { leadsLeft: 0, perSearch: 0 } };
+let state = { user: null, company: null, searches: [], counts: [], plan: null, limits: { leadsLeft: 0, perSearch: 0 } };
 let search = null, selected = null, timer = null, flushDraft = null;
 
 // ---- Helpers ----
@@ -20,6 +20,7 @@ async function call(path, body) {
     res = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch { throw new Error("Lost contact with Scoutly. Check your connection and try again."); }
   const data = await res.json();
+  if (res.status === 401) { location.href = "/login"; return new Promise(() => {}); } // logged out: leave the page
   if (!res.ok) throw new Error(data.error);
   return data;
 }
@@ -44,12 +45,18 @@ function drawNav() {
   const here = location.hash;
   $("#nav").replaceChildren(...(state.searches.length ? state.searches.map((s) => h("a", { href: `#/search/${s.id}`, className: here === `#/search/${s.id}` ? "on" : "" },
     h("b", {}, s.persona),
-    h("span", {}, [s.location.length > 24 ? `${s.location.slice(0, 24)}…` : s.location, STATUS[s.status] || `${s.ready} leads`, day(s.createdAt)].filter(Boolean).join(" · "))))
+    h("span", {}, [s.location.length > 24 ? `${s.location.slice(0, 24)}…` : s.location, STATUS[s.status] || `${s.ready} contacts`, day(s.createdAt)].filter(Boolean).join(" · "))))
     : [h("p", { className: "soft small" }, "Your searches will appear here.")]));
   $("#company-link").className = here === "#/company" ? "on" : "";
   $("#company-link").replaceChildren(h("b", {}, state.company?.name ?? "Your company"), h("span", {}, state.company ? "Company details" : "Add your details"));
 }
-async function refresh() { state = await call("/api/state"); drawNav(); }
+function drawAccount() {
+  const p = state.plan;
+  $("#plan").replaceChildren(h("b", {}, `${p.name} plan`), h("span", {}, `${p.left} of ${p.contacts} contacts left${p.monthly ? " this month" : ""}`));
+  $("#account").replaceChildren(h("div", {}, h("b", {}, state.user.name), h("span", { title: state.user.email }, state.user.email)),
+    button("Log out", async () => { flushDraft?.(); await call("/api/logout", {}).catch(() => {}); location.href = "/"; }));
+}
+async function refresh() { state = await call("/api/state"); drawNav(); drawAccount(); }
 
 // ---- Company and new search ----
 
@@ -82,7 +89,7 @@ function companyPage() {
         input("Website", "website", c.website, { maxLength: 200, placeholder: "https://" })),
       input("What does your company do?", "description", c.description, { rows: 4, required: true, minLength: 20, maxLength: 2000 }),
       input("Products and services", "offerings", c.offerings, { rows: 6, required: true, minLength: 5, maxLength: 3000, hint: "One per line. Real projects and results make the messages stronger." }),
-      input("Your name", "senderName", c.senderName, { required: true, maxLength: 80, hint: "Used to sign the emails and WhatsApp messages." }),
+      input("Your name", "senderName", c.senderName ?? state.user.name, { required: true, maxLength: 80, hint: "Used to sign the emails and WhatsApp messages." }),
     ], state.company ? "Save changes" : "Save and continue", async (v) => {
       const first = !state.company;
       await call("/api/company", v);
@@ -94,8 +101,20 @@ function companyPage() {
 
 function newPage() {
   if (!state.company) { location.hash = "#/company"; return; }
-  const left = state.limits.leadsLeft;
-  const count = h("select", { name: "count" }, state.counts.map((n) => h("option", { value: n, selected: n === state.counts[0], disabled: n > left }, `${n} leads`)));
+  const { plan, counts } = state;
+  if (!plan.left) {
+    main.replaceChildren(h("div", { className: "page" },
+      h("h1", {}, plan.monthly ? `You have used this month's ${plan.contacts} contacts` : `You have used your ${plan.contacts} free contacts`),
+      h("p", {}, plan.monthly ? "You get a new set on the 1st of next month. Everything you found is still here." : "Everything you found is still here, and you can keep editing, sending and downloading it. The Pro plan, with 100 contacts a month, is coming soon."),
+      h("div", { className: "row gap" }, h("a", { className: "btn primary", href: "/pricing" }, "See plans"))));
+    return;
+  }
+  if (!counts.length) {
+    main.replaceChildren(h("div", { className: "page" }, h("h1", {}, "That is all for today"),
+      h("p", {}, `Scoutly has reached today's limit. You still have ${plan.left} contacts left on your plan, so please come back tomorrow.`)));
+    return;
+  }
+  const count = h("select", { name: "count" }, counts.map((n) => h("option", { value: n, selected: n === counts[0] }, n === 1 ? "1 contact" : `${n} contacts`)));
   main.replaceChildren(h("div", { className: "page" },
     h("h1", {}, "Who do you want to reach?"),
     h("p", {}, `Selling for ${state.company.name}. `, h("a", { href: "#/company" }, "Change company details")),
@@ -104,13 +123,13 @@ function newPage() {
       h("div", { className: "two" },
         input("Location", "location", "", { required: true, minLength: 2, maxLength: 300, hint: "Cities, states or countries", placeholder: "Ahmedabad, Surat, Vadodara" }),
         h("label", {}, "How many", count)),
-    ], "Find leads", async (v) => {
+    ], "Find contacts", async (v) => {
       const { search: s } = await call("/api/searches", v);
       await refresh();
       location.hash = `#/search/${s.id}`;
     }),
-    h("p", { className: "small" }, left ? `You can find ${left} more leads today. Research takes a few minutes and runs on its own, so you can close this page and come back.` : "You have used today's leads. Please come back tomorrow."),
-    h("p", { className: "small soft" }, "Your company details and searches are saved for this browser only. Nobody else using Scoutly can see them.")));
+    h("p", { className: "small" }, "Research takes a few minutes and runs on its own, so you can close this page and come back."),
+    h("p", { className: "small soft" }, "Your company details and searches are private to your account.")));
 }
 
 // ---- Search results ----
@@ -164,9 +183,9 @@ function drawSearch() {
   const strong = s.leads.filter((l) => l.status === "ready" && l.org.fit === "strong").length;
   const line = s.status === "searching" ? `Finding companies that match${s.leads.length ? `, ${s.leads.length} so far` : ""}. This can take several minutes.`
     : s.status === "researching" ? `Researched ${finished} of ${s.leads.length}`
-    : s.status === "stopped" ? `Stopped. ${ready} of ${s.leads.length || s.count} leads ready.`
+    : s.status === "stopped" ? `Stopped. ${ready} of ${s.leads.length || s.count} contacts ready.`
     : !s.leads.length ? "No matching companies found. Try a broader persona or location."
-    : `${ready} leads ready${strong ? `. Strong fit: ${strong}` : ""}${s.leads.length < s.count ? `. Only ${s.leads.length} good matches found out of ${s.count} asked for.` : ""}`;
+    : `${ready} contacts ready${strong ? `. Strong fit: ${strong}` : ""}${s.leads.length < s.count ? `. Only ${s.leads.length} good matches found out of ${s.count} asked for.` : ""}`;
   redraw($("#top"), JSON.stringify([s.status, line, s.error]), () => [
     h("div", { className: "row" },
       h("div", {}, h("h1", { title: s.persona }, s.persona), h("p", { className: "soft small" }, [s.location, `Selling for ${s.company.name}`, day(s.createdAt)].filter(Boolean).join(" · "))),
@@ -181,7 +200,7 @@ function drawSearch() {
   ]);
 
   if (!s.leads.some((l) => l.id === selected)) selected = (s.leads.find((l) => l.status === "ready") ?? s.leads[0])?.id ?? null;
-  redraw($("#leads"), JSON.stringify([selected, s.leads.map((l) => [l.id, l.status, l.sent, l.person?.name])]), () => (s.leads.length ? s.leads.map(leadRow) : [h("p", { className: "empty" }, isBusy(s) ? "Companies will appear here as soon as they are found." : "No leads yet.")]));
+  redraw($("#leads"), JSON.stringify([selected, s.leads.map((l) => [l.id, l.status, l.sent, l.person?.name])]), () => (s.leads.length ? s.leads.map(leadRow) : [h("p", { className: "empty" }, isBusy(s) ? "Companies will appear here as soon as they are found." : "No contacts yet.")]));
   const lead = s.leads.find((l) => l.id === selected);
   redraw($("#detail"), JSON.stringify([selected, lead?.status, lead?.error]), () => { flushDraft?.(); flushDraft = null; return lead ? leadDetail(lead) : []; });
 }

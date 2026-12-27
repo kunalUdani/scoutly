@@ -30,11 +30,11 @@ export function limiter(usage, save) {
     if (isSearch && me.searches >= LIMITS.visitorSearches) throw new LimitError(`You have used your ${LIMITS.visitorSearches} searches for today. Please come back tomorrow.`);
     if (u.leads + leads > LIMITS.siteLeads) {
       const left = Math.max(0, LIMITS.siteLeads - u.leads);
-      throw new LimitError(left ? `Scoutly can find only ${left} more leads today, for everyone. Choose fewer leads, or come back tomorrow.` : "Scoutly has found as many leads as it can for today. Please come back tomorrow.");
+      throw new LimitError(left ? `Scoutly can find only ${left} more contacts today, for everyone. Choose fewer contacts, or come back tomorrow.` : "Scoutly has found as many contacts as it can for today. Please come back tomorrow.");
     }
     if (me.leads + leads > LIMITS.visitorLeads) {
       const left = Math.max(0, LIMITS.visitorLeads - me.leads);
-      throw new LimitError(left ? `You can find ${left} more leads today. Choose fewer leads, or come back tomorrow.` : `You have used your ${LIMITS.visitorLeads} leads for today. Please come back tomorrow.`);
+      throw new LimitError(left ? `You can find ${left} more contacts today. Choose fewer contacts, or come back tomorrow.` : `You have used your ${LIMITS.visitorLeads} contacts for today. Please come back tomorrow.`);
     }
   }
   return {

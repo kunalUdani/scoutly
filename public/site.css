@@ -1,0 +1,82 @@
+/* Landing, sign-up and log-in pages. Colours, font and buttons come from style.css. */
+body.site { display: block; background: var(--panel); }
+.site .in, .logged-in .site .out { display: none; }
+.logged-in .site .in { display: flex; }
+.logged-in .site a.in { display: inline-flex; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1160px; margin: 0 auto; padding: 18px 28px; }
+.bar .brand { padding: 0; }
+.btn.plain { border-color: transparent; background: none; }
+.btn.big { min-height: 46px; padding: 10px 22px; font-size: 16px; }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; max-width: 1160px; margin: 0 auto; padding: 56px 28px 88px; }
+.hero h1 { font-size: clamp(34px, 4.6vw, 54px); line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
+.lead-in { margin: 20px 0 28px; max-width: 34em; font-size: 18px; color: var(--soft); }
+figure { margin: 0; padding: 28px; border-radius: 18px; background: var(--brand); }
+figcaption { margin-top: 14px; font-size: 13px; color: #dbe5ff; }
+.sample { background: var(--panel); border-radius: 10px; overflow: hidden; }
+.sample-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 16px 18px; }
+.sample-head b { display: block; font-size: 17px; }
+.sample .tag { margin: 2px 0 0; white-space: nowrap; }
+.sample dl { display: grid; grid-template-columns: 122px minmax(0, 1fr); margin: 0; font-size: 14px; }
+.sample dt, .sample dd { margin: 0; padding: 9px 18px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.sample dt { padding-right: 0; color: var(--soft); }
+.sample dd span { display: inline-block; margin-left: 4px; padding: 0 7px; font-size: 12.5px; border-radius: 5px; color: var(--brand); background: var(--tint); white-space: nowrap; }
+.sample-msg { padding: 14px 18px 18px; border-top: 1px solid var(--line); font-size: 14px; }
+
+.hero h2, .band h2, .two-up h2, .close h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+.band { padding: 72px max(28px, calc((100% - 1104px) / 2)); background: var(--bg); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 34px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; padding-top: 18px; border-top: 2px solid var(--text); }
+.steps h3 { font-size: 17px; }
+.steps h3::before { content: counter(step) ". "; }
+.steps p, .two-up p { margin-top: 8px; color: var(--soft); font-size: 16px; }
+.two-up { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; max-width: 1160px; margin: 0 auto; padding: 80px 28px; }
+.two-up p { max-width: 32em; }
+.close { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; max-width: 1104px; margin: 0 auto 72px; padding: 40px; border-radius: 18px; color: #fff; background: var(--brand); }
+.foot { max-width: 1160px; margin: 0 auto; padding: 24px 28px 36px; font-size: 14px; color: var(--soft); }
+
+.out-text { margin-top: 14px; font-size: 14px; }
+.logged-in .site .out-text { display: none; }
+.pricing { max-width: 960px; margin: 0 auto; padding: 48px 28px 40px; }
+.pricing h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; letter-spacing: -.03em; text-wrap: balance; }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 36px; align-items: stretch; }
+.plan { padding: 28px; border: 1px solid var(--line); border-radius: 14px; }
+.plan h2 { display: flex; align-items: center; gap: 10px; font-size: 19px; }
+.plan .tag { margin: 0; letter-spacing: 0; }
+.price { margin-top: 12px; font-size: 16px; }
+.price b { font-size: 40px; letter-spacing: -.03em; line-height: 1.1; }
+.plan .btn { width: 100%; margin: 20px 0 4px; }
+.plan ul { margin: 18px 0 0; padding: 0; list-style: none; }
+.plan li { position: relative; padding: 7px 0 7px 26px; }
+.plan li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 11px; height: 5px; border: solid var(--brand); border-width: 0 0 2px 2px; rotate: -45deg; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; margin-top: 48px; }
+.answers h2 { font-size: 17px; letter-spacing: 0; }
+.answers p { margin-top: 6px; color: var(--soft); }
+
+body.auth { min-height: 100vh; background: var(--bg); }
+.card { max-width: 480px; margin: 20px auto 60px; padding: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+.card h1 { font-size: 24px; }
+.card > p { margin-top: 4px; }
+.card form { gap: 16px; }
+.card .field { min-width: 0; }
+.card .error { margin-top: 4px; }
+.card small { font-size: 13px; }
+.card [aria-invalid="true"] { border-color: var(--bad); }
+.phone { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: 40px; padding: 32px 20px 56px; }
+  .bar { padding: 14px 20px; }
+  figure { padding: 16px; }
+  .band { padding: 52px 20px; }
+  .steps, .two-up, .plans, .answers { grid-template-columns: 1fr; gap: 28px; }
+  .pricing { padding: 28px 20px; }
+  .two-up { padding: 52px 20px; }
+  .close { margin: 0 20px 48px; padding: 28px 24px; }
+}
+@media (max-width: 520px) {
+  .bar .row { gap: 0; }
+  .bar .btn { padding: 7px 11px; }
+  .card { margin: 8px 12px 40px; padding: 22px 18px; }
+  .sample dl { grid-template-columns: 104px minmax(0, 1fr); }
+}

@@ -3,19 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scoutly</title>
+<title>Scoutly: find the right people to sell to</title>
+<meta name="description" content="Describe who you want to reach. Scoutly finds the companies, the decision-maker and their published contact details, and drafts your email and WhatsApp message.">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/site.css">
 </head>
-<body>
-<aside>
-  <a class="brand" href="#/new"><img src="/logo.svg" alt="" width="30" height="30">Scoutly</a>
-  <a class="btn primary" href="#/new">New search</a>
-  <nav aria-label="Searches"><h2>Searches</h2><div id="nav"></div></nav>
-  <a id="company-link" href="#/company"></a>
-</aside>
-<main id="main"></main>
-<div id="toast" role="status"></div>
-<script type="module" src="/app.js"></script>
+<body class="site">
+<header class="bar">
+  <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30">Scoutly</a>
+  <div class="row out">
+    <a class="btn plain" href="/pricing">Pricing</a>
+    <a class="btn plain" href="/login">Log in</a>
+    <a class="btn primary" href="/signup">Sign up</a>
+  </div>
+  <div class="row in"><a class="btn plain" href="/pricing">Pricing</a><a class="btn primary" href="/app">Open Scoutly</a></div>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <h1>Know who to contact, and what to say to them</h1>
+      <p class="lead-in">Describe the customers you want. Scoutly finds matching companies, researches who makes the decision, and drafts an email and a WhatsApp message for each one.</p>
+      <div class="row out"><a class="btn primary big" href="/signup">Sign up</a><a class="btn big" href="/login">Log in</a></div>
+      <p class="soft out-text">Your first 10 contacts are free. No card needed.</p>
+      <div class="row in"><a class="btn primary big" href="/app">Open Scoutly</a></div>
+    </div>
+    <figure>
+      <div class="sample">
+        <div class="sample-head"><div><b>Meridian Packaging</b><span class="soft small">Ahmedabad, India · 120 staff</span></div><span class="tag good">Strong fit</span></div>
+        <dl>
+          <dt>Decision-maker</dt><dd>Asha Mehta, Managing Director <span>Team page</span></dd>
+          <dt>Email</dt><dd>office@meridian.example <span>Contact page</span></dd>
+          <dt>WhatsApp</dt><dd>+91 90000 00001 <span>Contact page</span></dd>
+          <dt>LinkedIn</dt><dd class="soft">Not found</dd>
+          <dt>Right now</dt><dd>Opening a second plant in Sanand <span>Local news</span></dd>
+        </dl>
+        <p class="sample-msg">Dear Asha, I read that Meridian is opening a second plant in Sanand. Keeping stock in step across two sites is often where spreadsheets start to…</p>
+      </div>
+      <figcaption>An example contact. The company and person are made up.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band">
+    <h2>From description to first message</h2>
+    <ol class="steps">
+      <li><h3>Tell it what you sell</h3><p>Add your company, products and services once. Your messages only claim what you write here.</p></li>
+      <li><h3>Describe who you want</h3><p>Write the role, type of company and location in plain words, and say who to leave out.</p></li>
+      <li><h3>Review and send</h3><p>Edit each draft, then open it in Gmail or WhatsApp. Nothing goes out until you press send.</p></li>
+    </ol>
+  </section>
+
+  <section class="two-up">
+    <div>
+      <h2>No guessed contact details</h2>
+      <p>Scoutly keeps an email address, phone number or profile link only if it appeared in a page or search result it found. If it can’t find one, it says “Not found”.</p>
+    </div>
+    <div>
+      <h2>A reason to write to each company</h2>
+      <p>Every contact comes with what the company is doing now, with links to the sources, so your first line is about them and not about you.</p>
+    </div>
+  </section>
+
+  <section class="close">
+    <h2>Find your first 10 contacts free</h2>
+    <a class="btn big out" href="/signup">Sign up</a><a class="btn big in" href="/app">Open Scoutly</a>
+  </section>
+</main>
+<footer class="foot"><a href="/pricing">Pricing</a></footer>
+<script type="module" src="/landing.js"></script>
 </body>
 </html>

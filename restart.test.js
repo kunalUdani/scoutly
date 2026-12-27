@@ -2,13 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // A search is running when the server restarts (as on a deploy). No real AI is used:
 // a fake API that never answers keeps the search busy.
+// Creates an account and returns its session cookie.
+let n = 0;
+async function signUp(base) {
+  const res = await fetch(`${base}/api/signup`, { method: "POST", headers: { "content-type": "application/json", origin: base }, body: JSON.stringify({ name: "T", country: "IN", phone: "9000000001", email: `t${++n}@x.example`, password: "long enough", confirm: "long enough" }) });
+  return res.headers.getSetCookie()[0].split(";")[0];
+}
+
 test("a restart mid-search keeps the search and lets the visitor continue", async () => {
   const fake = http.createServer(() => {}).listen(0);
   const dir = await mkdtemp(join(tmpdir(), "scoutly-restart-"));
@@ -19,10 +25,11 @@ test("a restart mid-search keeps the search and lets the visitor continue", asyn
     for (let i = 0; i < 50; i++) { try { await fetch(`${base}/healthz`); return p; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     throw new Error("server did not start");
   };
-  const t = randomBytes(32).toString("base64url");
-  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: `scoutly=${t}`, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  let t;
+  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: t, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) }).then((r) => r.json());
   try {
     let server = await boot();
+    t = await signUp(base);
     await call("/api/company", { name: "C Co", website: "", description: "A company used for testing restarts.", offerings: "Things", senderName: "Cy" });
     const { search } = await call("/api/searches", { persona: "Gym owners with 1-3 locations", location: "Pune", count: 5 });
     assert.equal(search.status, "searching");
@@ -44,7 +51,7 @@ test("a restart mid-search keeps the search and lets the visitor continue", asyn
     assert.equal(JSON.parse(await readFile(join(dir, "usage.json"), "utf8")).leads, 5);
   } finally {
     fake.close(); fake.closeAllConnections();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -57,10 +64,11 @@ test("a broken key gives the leads back and explains", async () => {
   const dir = await mkdtemp(join(tmpdir(), "scoutly-auth-"));
   const PORT = 5100 + Math.floor(Math.random() * 90), base = `http://127.0.0.1:${PORT}`;
   const server = spawn(process.execPath, ["server.js"], { env: { ...process.env, PORT: String(PORT), SCOUTLY_DATA_DIR: dir, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${fake.address().port}` }, stdio: "pipe" });
-  const t = randomBytes(32).toString("base64url");
-  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: `scoutly=${t}`, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  let t;
+  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: t, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) }).then((r) => r.json());
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`${base}/healthz`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    t = await signUp(base);
     await call("/api/company", { name: "E Co", website: "", description: "A company used for testing keys.", offerings: "Things", senderName: "Ed" });
     const { search } = await call("/api/searches", { persona: "Gym owners with 1-3 locations", location: "Pune", count: 5 });
     let s;
@@ -72,7 +80,7 @@ test("a broken key gives the leads back and explains", async () => {
     assert.equal((await call("/api/state")).limits.leadsLeft, 5);
   } finally {
     server.kill(); fake.close(); fake.closeAllConnections();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
@@ -85,10 +93,11 @@ test("a reached spend limit pauses research with a clear message", async () => {
   const dir = await mkdtemp(join(tmpdir(), "scoutly-spend-"));
   const PORT = 5000 + Math.floor(Math.random() * 90), base = `http://127.0.0.1:${PORT}`;
   const server = spawn(process.execPath, ["server.js"], { env: { ...process.env, PORT: String(PORT), SCOUTLY_DATA_DIR: dir, ANTHROPIC_API_KEY: "test", ANTHROPIC_BASE_URL: `http://127.0.0.1:${fake.address().port}` }, stdio: "pipe" });
-  const t = randomBytes(32).toString("base64url");
-  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: `scoutly=${t}`, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) });
+  let t;
+  const call = (path, body) => fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: t, ...(body && { "content-type": "application/json", origin: base }) }, body: body && JSON.stringify(body) });
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`${base}/healthz`); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    t = await signUp(base);
     await call("/api/company", { name: "D Co", website: "", description: "A company used for testing limits.", offerings: "Things", senderName: "Di" });
     const { search } = await (await call("/api/searches", { persona: "Gym owners with 1-3 locations", location: "Pune", count: 5 })).json();
     let s;
@@ -100,6 +109,6 @@ test("a reached spend limit pauses research with a clear message", async () => {
     assert.match((await next.json()).error, /reached its spending limit/);
   } finally {
     server.kill(); fake.close(); fake.closeAllConnections();
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
